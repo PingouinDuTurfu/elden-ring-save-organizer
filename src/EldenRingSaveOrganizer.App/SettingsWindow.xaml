@@ -1,0 +1,60 @@
+<Window x:Class="EldenRingSaveOrganizer.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Paramètres" Width="720" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="14">
+
+        <TextBlock Text="Fichier de save d'Elden Ring (ER0000.sl2)" FontWeight="SemiBold" />
+        <DockPanel Margin="0,4,0,12">
+            <Button DockPanel.Dock="Right" Content="Parcourir…" Click="BrowseSave_Click" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Détecter" Click="DetectSave_Click" Margin="8,0,0,0" />
+            <TextBox x:Name="SavePathBox" VerticalContentAlignment="Center" />
+        </DockPanel>
+
+        <TextBlock Text="Bibliothèque de saves (dossier du logiciel)" FontWeight="SemiBold" />
+        <DockPanel Margin="0,4,0,2">
+            <Button DockPanel.Dock="Right" Content="Parcourir…" Click="BrowseLibrary_Click" Margin="8,0,0,0" />
+            <TextBox x:Name="LibraryPathBox" VerticalContentAlignment="Center" />
+        </DockPanel>
+        <TextBlock Text="Changer de dossier ne déplace pas les saves existantes." Foreground="Gray" Margin="0,0,0,12" />
+
+        <TextBlock Text="Raccourcis clavier (actifs même en jeu)" FontWeight="SemiBold" />
+        <TextBlock Text="Clique dans une case puis appuie sur la combinaison voulue (ex. Ctrl + F5)." Foreground="Gray" Margin="0,2,0,6" />
+        <ItemsControl x:Name="HotkeyList">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Aucun" Tag="{Binding}" Click="ClearHotkey_Click"
+                                Margin="8,0,0,0" Padding="10,2" />
+                        <TextBlock Text="{Binding Label}" Width="260" VerticalAlignment="Center" />
+                        <TextBox Text="{Binding Text, Mode=OneWay}" Tag="{Binding}" IsReadOnly="True"
+                                 IsReadOnlyCaretVisible="False" Cursor="Hand" VerticalContentAlignment="Center" Height="26"
+                                 PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotFocus"
+                                 LostKeyboardFocus="HotkeyBox_LostFocus" />
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,10,0,4" />
+        <CheckBox x:Name="SoundsCheck" Content="Sons de confirmation (1 bip = save, 2 bips = chargement, bip grave = erreur)" Margin="0,0,0,4" />
+        <CheckBox x:Name="NotificationsCheck" Content="Notifications Windows" Margin="0,0,0,4" />
+        <CheckBox x:Name="MinimizedCheck" Content="Démarrer réduit dans la barre des tâches" Margin="0,0,0,8" />
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Garder au maximum " VerticalAlignment="Center" />
+            <TextBox x:Name="MaxPracticeBox" Width="60" VerticalContentAlignment="Center" />
+            <TextBlock Text=" copies auto d'entraînement (0 = toutes, rien n'est jamais supprimé)" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,2,0,0"
+                   Text="Tes saves et les copies de ta partie principale ne sont jamais supprimées automatiquement." />
+
+        <TextBlock x:Name="ErrorText" Foreground="DarkRed" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Raccourcis par défaut" Click="DefaultHotkeys_Click" />
+            <Button Content="Annuler" IsCancel="True" />
+            <Button Content="Enregistrer" IsDefault="True" Click="Ok_Click" FontWeight="SemiBold" Margin="0,0,0,8" />
+        </StackPanel>
+    </StackPanel>
+</Window>
