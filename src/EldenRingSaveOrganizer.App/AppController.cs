@@ -24,9 +24,13 @@ public sealed class AppController : IDisposable
 
     public static bool IsGameRunning => Process.GetProcessesByName("eldenring").Length > 0;
 
-    public AppController()
+    private readonly string? _settingsPath;
+
+    /// <param name="settingsPath">Fichier de réglages (null = %APPDATA%). Permet un profil séparé, ex. pour une démo.</param>
+    public AppController(string? settingsPath = null)
     {
-        Settings = SettingsStore.Load();
+        _settingsPath = settingsPath;
+        Settings = SettingsStore.Load(settingsPath);
         if (string.IsNullOrWhiteSpace(Settings.SaveFilePath))
             Settings.SaveFilePath = LiveSaveFile.FindDefaultPath() ?? "";
         Hotkeys.Pressed += a => _ = RunAsync(a);
@@ -37,7 +41,7 @@ public sealed class AppController : IDisposable
     {
         settings.Normalize();
         Settings = settings;
-        SettingsStore.Save(settings);
+        SettingsStore.Save(settings, _settingsPath);
         Feedback.Enabled = settings.PlaySounds;
 
         Manager = null;

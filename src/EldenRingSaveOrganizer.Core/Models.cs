@@ -24,6 +24,10 @@ public sealed class SaveEntry
     public string Sha256 { get; set; } = "";
     public long SizeBytes { get; set; }
     public bool HasBak { get; set; }
+    /// <summary>Save dont celle-ci est issue (null = racine). Sert à dessiner les branches.</summary>
+    public string? ParentId { get; set; }
+    /// <summary>True si cet état appartient à la partie principale (et non à une branche d'entraînement).</summary>
+    public bool OnMainLine { get; set; }
     /// <summary>False si le fichier archivé n'a pas passé la vérification des checksums (conservé quand même).</summary>
     public bool IsValid { get; set; } = true;
 
@@ -52,6 +56,10 @@ public sealed class LibraryState
     public string? TargetSaveId { get; set; }
     /// <summary>Dernière copie de la partie principale (pour « Reprendre la partie principale »).</summary>
     public string? MainRunBackupId { get; set; }
+    /// <summary>Dernier point connu de la partie en cours (parent de la prochaine save).</summary>
+    public string? HeadId { get; set; }
+    /// <summary>Version du format ; &lt; 2 = bibliothèque sans filiation, à migrer.</summary>
+    public int SchemaVersion { get; set; }
 }
 
 public sealed class SaveSnapshot

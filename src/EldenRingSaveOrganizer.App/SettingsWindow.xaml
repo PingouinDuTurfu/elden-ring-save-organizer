@@ -1,60 +1,163 @@
 <Window x:Class="EldenRingSaveOrganizer.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Paramètres" Width="720" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner">
-    <StackPanel Margin="14">
+        Title="Paramètres" Width="760" Height="720" MinHeight="480" ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <DockPanel>
+        <!-- Pied -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Surface}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="20,14">
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Style="{StaticResource GhostButton}" Click="DefaultHotkeys_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE777;" />
+                        <TextBlock Text="Raccourcis par défaut" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Annuler" IsCancel="True" MinWidth="100" Margin="0,0,8,0" />
+                    <Button Content="Enregistrer" IsDefault="True" Click="Ok_Click" MinWidth="120" Style="{StaticResource PrimaryButton}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-        <TextBlock Text="Fichier de save d'Elden Ring (ER0000.sl2)" FontWeight="SemiBold" />
-        <DockPanel Margin="0,4,0,12">
-            <Button DockPanel.Dock="Right" Content="Parcourir…" Click="BrowseSave_Click" Margin="8,0,0,0" />
-            <Button DockPanel.Dock="Right" Content="Détecter" Click="DetectSave_Click" Margin="8,0,0,0" />
-            <TextBox x:Name="SavePathBox" VerticalContentAlignment="Center" />
-        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,20,24,24">
+                <TextBlock Text="Paramètres" FontSize="22" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}" />
+                <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,18" Text="Tout est enregistré quand tu cliques sur « Enregistrer »." />
 
-        <TextBlock Text="Bibliothèque de saves (dossier du logiciel)" FontWeight="SemiBold" />
-        <DockPanel Margin="0,4,0,2">
-            <Button DockPanel.Dock="Right" Content="Parcourir…" Click="BrowseLibrary_Click" Margin="8,0,0,0" />
-            <TextBox x:Name="LibraryPathBox" VerticalContentAlignment="Center" />
-        </DockPanel>
-        <TextBlock Text="Changer de dossier ne déplace pas les saves existantes." Foreground="Gray" Margin="0,0,0,12" />
+                <!-- Erreur -->
+                <Border x:Name="ErrorBox" Visibility="Collapsed" Background="{StaticResource DangerSoft}" CornerRadius="8"
+                        Padding="14,10" Margin="0,0,0,14" BorderBrush="#55E0695E" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" Foreground="{StaticResource Danger}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        <TextBlock x:Name="ErrorText" Foreground="{StaticResource Danger}" TextWrapping="Wrap" Margin="10,0,0,0" MaxWidth="620" />
+                    </StackPanel>
+                </Border>
 
-        <TextBlock Text="Raccourcis clavier (actifs même en jeu)" FontWeight="SemiBold" />
-        <TextBlock Text="Clique dans une case puis appuie sur la combinaison voulue (ex. Ctrl + F5)." Foreground="Gray" Margin="0,2,0,6" />
-        <ItemsControl x:Name="HotkeyList">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <DockPanel Margin="0,0,0,6">
-                        <Button DockPanel.Dock="Right" Content="Aucun" Tag="{Binding}" Click="ClearHotkey_Click"
-                                Margin="8,0,0,0" Padding="10,2" />
-                        <TextBlock Text="{Binding Label}" Width="260" VerticalAlignment="Center" />
-                        <TextBox Text="{Binding Text, Mode=OneWay}" Tag="{Binding}" IsReadOnly="True"
-                                 IsReadOnlyCaretVisible="False" Cursor="Hand" VerticalContentAlignment="Center" Height="26"
-                                 PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotFocus"
-                                 LostKeyboardFocus="HotkeyBox_LostFocus" />
-                    </DockPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                <!-- Fichiers -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" Foreground="{StaticResource Gold}" />
+                            <TextBlock Text="Fichiers" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" />
+                        </StackPanel>
 
-        <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,10,0,4" />
-        <CheckBox x:Name="SoundsCheck" Content="Sons de confirmation (1 bip = save, 2 bips = chargement, bip grave = erreur)" Margin="0,0,0,4" />
-        <CheckBox x:Name="NotificationsCheck" Content="Notifications Windows" Margin="0,0,0,4" />
-        <CheckBox x:Name="MinimizedCheck" Content="Démarrer réduit dans la barre des tâches" Margin="0,0,0,8" />
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Garder au maximum " VerticalAlignment="Center" />
-            <TextBox x:Name="MaxPracticeBox" Width="60" VerticalContentAlignment="Center" />
-            <TextBlock Text=" copies auto d'entraînement (0 = toutes, rien n'est jamais supprimé)" VerticalAlignment="Center" />
-        </StackPanel>
-        <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,2,0,0"
-                   Text="Tes saves et les copies de ta partie principale ne sont jamais supprimées automatiquement." />
+                        <TextBlock Style="{StaticResource Caption}" Text="SAVE D'ELDEN RING (ER0000.sl2)" />
+                        <Grid Margin="0,6,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SavePathBox" />
+                            <Button Grid.Column="1" Content="Détecter" Click="DetectSave_Click" Margin="8,0,0,0" />
+                            <Button Grid.Column="2" Content="Parcourir…" Click="BrowseSave_Click" Margin="8,0,0,0" />
+                        </Grid>
 
-        <TextBlock x:Name="ErrorText" Foreground="DarkRed" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Caption}" Text="BIBLIOTHÈQUE DE SAVES" />
+                        <Grid Margin="0,6,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="LibraryPathBox" />
+                            <Button Grid.Column="1" Content="Parcourir…" Click="BrowseLibrary_Click" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Text="Changer de dossier ne déplace pas les saves existantes." />
+                    </StackPanel>
+                </Border>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="Raccourcis par défaut" Click="DefaultHotkeys_Click" />
-            <Button Content="Annuler" IsCancel="True" />
-            <Button Content="Enregistrer" IsDefault="True" Click="Ok_Click" FontWeight="SemiBold" Margin="0,0,0,8" />
-        </StackPanel>
-    </StackPanel>
+                <!-- Raccourcis -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE765;" Foreground="{StaticResource Gold}" />
+                            <TextBlock Text="Raccourcis clavier" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,12"
+                                   Text="Actifs même quand le jeu est au premier plan. Clique sur une touche puis appuie sur la combinaison voulue." />
+                        <ItemsControl x:Name="HotkeyList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="200" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource Surface2}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" HorizontalAlignment="Center" Foreground="{StaticResource Gold}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="2" Text="{Binding Text, Mode=OneWay}" Tag="{Binding}" IsReadOnly="True"
+                                                     IsReadOnlyCaretVisible="False" Cursor="Hand" HorizontalContentAlignment="Center"
+                                                     FontFamily="Cascadia Mono, Consolas" Height="34" Padding="8,0"
+                                                     PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotFocus"
+                                                     LostKeyboardFocus="HotkeyBox_LostFocus" />
+                                            <Button Grid.Column="3" Style="{StaticResource GhostButton}" Tag="{Binding}" Click="ClearHotkey_Click"
+                                                    Margin="6,0,0,0" ToolTip="Pas de raccourci">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" FontSize="12" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Comportement -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Foreground="{StaticResource Gold}" />
+                            <TextBlock Text="Comportement" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <CheckBox x:Name="SoundsCheck" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Sons de confirmation" />
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Text="1 bip = save · 2 bips = chargement · bip grave = erreur" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox x:Name="NotificationsCheck" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Notifications Windows" />
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Text="Utile quand la fenêtre est cachée." />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox x:Name="MinimizedCheck" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Démarrer réduit" />
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Text="Le logiciel démarre directement dans la zone de notification." />
+                            </StackPanel>
+                        </CheckBox>
+
+                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="80" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Copies auto d'entraînement à garder" />
+                                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,12,0"
+                                               Text="0 = toutes (rien n'est jamais supprimé). Tes saves et les copies de ta partie principale ne sont jamais supprimées." />
+                                </StackPanel>
+                                <TextBox x:Name="MaxPracticeBox" Grid.Column="1" HorizontalContentAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(OrganizerSettings settings)
     {
         InitializeComponent();
+        WindowTheme.Apply(this);
         _original = settings;
         SavePathBox.Text = settings.SaveFilePath;
         LibraryPathBox.Text = settings.LibraryPath;
@@ -125,8 +126,9 @@ public partial class SettingsWindow : Window
             return;
         }
         if (max > 0 && _original.MaxPracticeBackups == 0 &&
-            MessageBox.Show(this, $"Les copies auto d'entraînement au-delà des {max} plus récentes seront supprimées définitivement au prochain chargement. Continuer ?",
-                "Limite de copies", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            !ThemedDialog.Confirm(this, "Limiter les copies auto ?",
+                $"Les copies auto d'entraînement au-delà des {max} plus récentes seront supprimées définitivement au prochain chargement.",
+                "Limiter", kind: DialogKind.Warning))
             return;
 
         Result = result;
@@ -136,7 +138,7 @@ public partial class SettingsWindow : Window
     private void ShowError(string message)
     {
         ErrorText.Text = message;
-        ErrorText.Visibility = Visibility.Visible;
+        ErrorBox.Visibility = Visibility.Visible;
     }
 }
 
@@ -146,6 +148,24 @@ public sealed class HotkeyRow(HotkeyBinding binding) : INotifyPropertyChanged
 
     public HotkeyBinding Binding { get; } = binding;
     public string Label => HotkeyBinding.ActionLabel(Binding.Action);
+
+    public string Glyph => Binding.Action switch
+    {
+        HotkeyAction.QuickSave => "\uE74E",
+        HotkeyAction.ReloadLast => "\uE72C",
+        HotkeyAction.LoadSelected => "\uE768",
+        HotkeyAction.RestoreMainRun => "\uE80F",
+        _ => "\uE737",
+    };
+
+    public string Description => Binding.Action switch
+    {
+        HotkeyAction.QuickSave => "Copie la partie en cours dans une nouvelle save.",
+        HotkeyAction.ReloadLast => "Recharge la dernière save créée ou chargée (à l'écran titre).",
+        HotkeyAction.LoadSelected => "Charge la save sélectionnée dans l'historique (à l'écran titre).",
+        HotkeyAction.RestoreMainRun => "Revient à ta vraie partie (à l'écran titre).",
+        _ => "Montre ou cache la fenêtre du logiciel.",
+    };
     public string Text => _capturing && !Binding.IsBound ? "Appuie sur une touche…" : HotkeyText.Format(Binding);
 
     public bool Capturing

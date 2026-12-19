@@ -77,7 +77,7 @@ public static class HotkeyText
 {
     public static string Format(HotkeyBinding b)
     {
-        if (!b.IsBound) return "(aucun)";
+        if (!b.IsBound) return "Aucun";
         var parts = new List<string>();
         if (b.Modifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("Ctrl");
         if (b.Modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("Alt");

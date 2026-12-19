@@ -63,7 +63,7 @@ public sealed class SaveLibrary
     /// Ajoute une save. Tout est écrit dans un dossier temporaire, relu et vérifié,
     /// puis le dossier est renommé : une save n'apparaît que si elle est complète.
     /// </summary>
-    public SaveEntry Add(SaveSnapshot snapshot, SaveKind kind, string name, string notes = "")
+    public SaveEntry Add(SaveSnapshot snapshot, SaveKind kind, string name, string notes = "", string? parentId = null, bool onMainLine = false)
     {
         var now = DateTime.Now;
         string id = $"{now:yyyyMMdd-HHmmss-fff}-{Random.Shared.Next(0x10000):x4}";
@@ -92,6 +92,8 @@ public sealed class SaveLibrary
                 SizeBytes = snapshot.Data.Length,
                 HasBak = snapshot.Bak != null,
                 IsValid = snapshot.IsValid,
+                ParentId = parentId,
+                OnMainLine = onMainLine,
             };
             WriteMeta(tmpDir, entry);
             Directory.Move(tmpDir, finalDir);
@@ -123,7 +125,7 @@ public sealed class SaveLibrary
     public void Update(SaveEntry entry) => WriteMeta(entry.DirectoryPath, entry);
 
     /// <summary>Déplace une save dans la corbeille du logiciel (récupérable à la main).</summary>
-    public void MoveToTrash(SaveEntry entry)
+    internal void MoveToTrash(SaveEntry entry)
     {
         Directory.CreateDirectory(TrashPath);
         Directory.Move(entry.DirectoryPath, Path.Combine(TrashPath, entry.Id));

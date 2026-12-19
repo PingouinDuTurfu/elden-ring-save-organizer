@@ -1,25 +1,41 @@
+using System.Text.RegularExpressions;
+
 namespace EldenRingSaveOrganizer.Core;
 
 public sealed record OrganizerStatus(
     bool OnMainRun,
     SaveEntry? CurrentBasedOn,
     SaveEntry? Target,
-    SaveEntry? MainRunBackup);
+    SaveEntry? MainRunBackup,
+    string? HeadId);
 
 public sealed record LoadResult(SaveEntry Loaded, SaveEntry? Archived, bool ArchivedWasExisting);
 
 /// <summary>
 /// Règle de base : la partie en cours n'est JAMAIS remplacée sans avoir d'abord été copiée
 /// (et vérifiée) dans la bibliothèque. Si la copie échoue, le chargement est annulé.
+///
+/// Chaque save connaît sa save « parente » : on peut ainsi dessiner un arbre façon git,
+/// avec la partie principale comme branche maîtresse et une branche par save rechargée.
 /// </summary>
-public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxPracticeBackups = 0)
+public sealed class SaveManager
 {
+    public const int CurrentSchemaVersion = 2;
+
     private readonly object _gate = new();
 
-    public SaveLibrary Library { get; } = library;
-    public LiveSaveFile Live { get; } = live;
+    public SaveLibrary Library { get; }
+    public LiveSaveFile Live { get; }
     /// <summary>Nombre max de sauvegardes auto d'entraînement gardées (0 = illimité, on garde tout).</summary>
-    public int MaxPracticeBackups { get; set; } = maxPracticeBackups;
+    public int MaxPracticeBackups { get; set; }
+
+    public SaveManager(SaveLibrary library, LiveSaveFile live, int maxPracticeBackups = 0)
+    {
+        Library = library;
+        Live = live;
+        MaxPracticeBackups = maxPracticeBackups;
+        MigrateLineage();
+    }
 
     public OrganizerStatus GetStatus()
     {
@@ -28,7 +44,8 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
             state.CurrentBasedOnId == null,
             Library.Get(state.CurrentBasedOnId),
             Library.Get(state.TargetSaveId),
-            Library.Get(state.MainRunBackupId));
+            Library.Get(state.MainRunBackupId),
+            Library.Get(state.HeadId)?.Id);
     }
 
     /// <summary>Au premier lancement, copie la partie en cours pour avoir un point de départ sûr.</summary>
@@ -38,7 +55,14 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
         {
             if (!Live.Exists || Library.List().Count > 0) return null;
             var snapshot = Live.ReadSnapshot();
-            return Library.Add(snapshot, SaveKind.Initial, "Copie initiale de la partie", ValidityNote(snapshot));
+            var entry = Library.Add(snapshot, SaveKind.Initial, "Copie initiale de la partie", ValidityNote(snapshot),
+                parentId: null, onMainLine: true);
+            var state = Library.LoadState();
+            state.HeadId = entry.Id;
+            state.CurrentBasedOnId = null;
+            state.SchemaVersion = CurrentSchemaVersion;
+            Library.SaveState(state);
+            return entry;
         }
     }
 
@@ -53,13 +77,13 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
                     "Le jeu est en train d'écrire la save, ou elle est abîmée. Réessaie dans quelques secondes. (" + snapshot.Validation.Error + ")");
 
             var state = Library.LoadState();
+            bool onMain = state.CurrentBasedOnId == null;
             name ??= $"Save {DateTime.Now:dd/MM HH:mm:ss}";
-            string notes = state.CurrentBasedOnId != null && Library.Get(state.CurrentBasedOnId) is { } basis
-                ? $"Faite depuis « {basis.Name} »"
-                : "";
-            var entry = Library.Add(snapshot, SaveKind.Manual, name, notes);
+            var entry = Library.Add(snapshot, SaveKind.Manual, name, "",
+                parentId: Library.Get(state.HeadId)?.Id, onMainLine: onMain);
 
             state.TargetSaveId = entry.Id;
+            state.HeadId = entry.Id;
             Library.SaveState(state);
             return entry;
         }
@@ -102,6 +126,20 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
         }
     }
 
+    /// <summary>
+    /// Met une save à la corbeille du logiciel. Ses saves « enfants » sont rattachées à son parent
+    /// pour que l'arbre reste cohérent.
+    /// </summary>
+    public void Trash(string saveId)
+    {
+        lock (_gate)
+        {
+            var entry = Library.Get(saveId) ?? throw new SaveOperationException("Save introuvable.");
+            Detach(entry);
+            Library.MoveToTrash(entry);
+        }
+    }
+
     private LoadResult LoadCore(SaveEntry entry, bool backToMainRun)
     {
         // 1. La save à charger doit être intacte, sinon on ne touche à rien.
@@ -130,8 +168,12 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
             {
                 archived = Library.Add(liveSnapshot,
                     wasOnMainRun ? SaveKind.MainRunBackup : SaveKind.PracticeBackup,
-                    wasOnMainRun ? "Partie principale" : $"Partie après « {Library.Get(state.CurrentBasedOnId)?.Name ?? "?"} »",
-                    ValidityNote(liveSnapshot));
+                    wasOnMainRun
+                        ? $"Partie principale, avant « {entry.Name} »"
+                        : $"Partie après « {Library.Get(state.CurrentBasedOnId)?.Name ?? "?"} »",
+                    ValidityNote(liveSnapshot),
+                    parentId: Library.Get(state.HeadId)?.Id,
+                    onMainLine: wasOnMainRun);
             }
         }
 
@@ -152,9 +194,10 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
                 (archived != null ? $" (copie : « {archived.Name} »)." : "."), e);
         }
 
-        // 4. Mise à jour de l'état.
+        // 4. Mise à jour de l'état : la partie en cours repart de la save chargée.
         if (wasOnMainRun && archived != null)
             state.MainRunBackupId = archived.Id;
+        state.HeadId = entry.Id;
         if (backToMainRun)
         {
             state.CurrentBasedOnId = null;
@@ -170,6 +213,22 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
         return new LoadResult(entry, archived, archivedWasExisting);
     }
 
+    /// <summary>Rattache les enfants de <paramref name="entry"/> à son parent et met à jour l'état.</summary>
+    private void Detach(SaveEntry entry)
+    {
+        foreach (var child in Library.List().Where(e => e.ParentId == entry.Id))
+        {
+            child.ParentId = entry.ParentId;
+            Library.Update(child);
+        }
+        var state = Library.LoadState();
+        if (state.HeadId == entry.Id)
+        {
+            state.HeadId = entry.ParentId;
+            Library.SaveState(state);
+        }
+    }
+
     /// <summary>Le .bak du jeu n'apporte rien de plus que ce que contient déjà <paramref name="existing"/>.</summary>
     private static bool BakIsCovered(SaveEntry existing, SaveSnapshot snapshot)
     {
@@ -181,7 +240,7 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
     private void PrunePracticeBackups(LibraryState state, string? justArchivedId)
     {
         if (MaxPracticeBackups <= 0) return;
-        var protectedIds = new HashSet<string?> { state.CurrentBasedOnId, state.TargetSaveId, state.MainRunBackupId };
+        var protectedIds = new HashSet<string?> { state.CurrentBasedOnId, state.TargetSaveId, state.MainRunBackupId, state.HeadId };
         // On garde les N plus récentes, la copie qui vient d'être faite comptant toujours parmi elles.
         var old = Library.List()
             .Where(e => e.Kind == SaveKind.PracticeBackup && !protectedIds.Contains(e.Id))
@@ -191,7 +250,56 @@ public sealed class SaveManager(SaveLibrary library, LiveSaveFile live, int maxP
             .ToList();
         foreach (var e in old)
         {
-            try { Library.DeletePermanently(e); } catch (IOException) { }
+            try
+            {
+                Detach(e);
+                Library.DeletePermanently(e);
+            }
+            catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// Bibliothèques créées avant l'arbre de branches : on reconstitue la filiation
+    /// à partir des dates, des types et des noms (« Faite depuis « X » », « Partie après « X » »).
+    /// </summary>
+    private void MigrateLineage()
+    {
+        lock (_gate)
+        {
+            var state = Library.LoadState();
+            if (state.SchemaVersion >= CurrentSchemaVersion) return;
+
+            SaveEntry? lastMain = null;
+            var byName = new Dictionary<string, SaveEntry>();
+            foreach (var e in Library.List().OrderBy(e => e.CreatedAt))
+            {
+                string? sourceName = null;
+                if (e.Kind == SaveKind.Manual && Regex.Match(e.Notes, "^Faite depuis « (.*) »") is { Success: true } m1)
+                    sourceName = m1.Groups[1].Value;
+                else if (e.Kind == SaveKind.PracticeBackup && Regex.Match(e.Name, "^Partie après « (.*) »") is { Success: true } m2)
+                    sourceName = m2.Groups[1].Value;
+
+                if (e.Kind == SaveKind.PracticeBackup || sourceName != null)
+                {
+                    e.OnMainLine = false;
+                    e.ParentId = sourceName != null && byName.TryGetValue(sourceName, out var src) ? src.Id : lastMain?.Id;
+                }
+                else
+                {
+                    e.OnMainLine = true;
+                    e.ParentId = lastMain?.Id;
+                    lastMain = e;
+                }
+                Library.Update(e);
+                byName[e.Name] = e;
+            }
+
+            state.HeadId = state.CurrentBasedOnId != null && Library.Get(state.CurrentBasedOnId) != null
+                ? state.CurrentBasedOnId
+                : lastMain?.Id;
+            state.SchemaVersion = CurrentSchemaVersion;
+            Library.SaveState(state);
         }
     }
 
