@@ -99,7 +99,7 @@ public sealed class SaveManagerTests : IDisposable
         _manager.Load(save.Id);
 
         Assert.True(File.ReadAllBytes(_livePath + ".bak").SequenceEqual(FakeSl2.Create(1)));
-        var archived = _manager.Library.Get(_manager.Library.LoadState().MainRunBackupId)!;
+        var archived = _manager.GetStatus().MainRunBackup!;
         Assert.True(File.ReadAllBytes(Path.Combine(archived.DirectoryPath, SaveLibrary.BakFileName)).SequenceEqual(FakeSl2.Create(9)));
     }
 

@@ -63,7 +63,7 @@ public sealed class SaveLibrary
     /// Ajoute une save. Tout est écrit dans un dossier temporaire, relu et vérifié,
     /// puis le dossier est renommé : une save n'apparaît que si elle est complète.
     /// </summary>
-    public SaveEntry Add(SaveSnapshot snapshot, SaveKind kind, string name, string notes = "", string? parentId = null, bool onMainLine = false)
+    public SaveEntry Add(SaveSnapshot snapshot, SaveKind kind, string name, string notes = "", string? parentId = null, bool onMainLine = false, string runId = "")
     {
         var now = DateTime.Now;
         string id = $"{now:yyyyMMdd-HHmmss-fff}-{Random.Shared.Next(0x10000):x4}";
@@ -94,6 +94,8 @@ public sealed class SaveLibrary
                 IsValid = snapshot.IsValid,
                 ParentId = parentId,
                 OnMainLine = onMainLine,
+                RunId = runId,
+                Characters = CharacterReader.Read(snapshot.Data),
             };
             WriteMeta(tmpDir, entry);
             Directory.Move(tmpDir, finalDir);

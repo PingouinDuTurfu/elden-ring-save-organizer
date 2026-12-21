@@ -18,9 +18,21 @@ Gestionnaire de saves pour Elden Ring (Steam, Windows) : crée des saves pendant
 
 Fermer la fenêtre ne quitte pas le logiciel : il reste dans la zone de notification (près de l'horloge) et les raccourcis restent actifs. Pour quitter : clic droit sur l'icône → Quitter.
 
+### Plusieurs parties en parallèle
+
+Tu peux mener plusieurs parties (une par personnage), chacune avec sa propre partie principale, ses saves et ses branches. Le **sélecteur de partie**, en haut à gauche, affiche la partie en cours (personnage, niveau, temps de jeu) et permet :
+
+- **De passer à une autre partie.** Ta partie actuelle est copiée telle quelle, puis la save du jeu est remplacée par l'autre partie, là où tu l'avais laissée (y compris si tu étais dans une branche d'entraînement). Comme pour un chargement : sois à l'écran titre.
+- **De commencer une nouvelle partie** (« Nouvelle partie… »). Ta partie actuelle est mise de côté, sans toucher à la save du jeu. Dans le jeu, choisis « Nouvelle partie » et crée ton personnage : le logiciel le détecte, nomme la partie d'après lui et crée son point de départ.
+- De renommer la partie en cours, ou de supprimer une autre partie (ses saves vont dans `trash/`).
+
+Le logiciel lit les personnages directement dans la save du jeu (nom, niveau, temps de jeu, emplacement). Si un personnage inconnu apparaît sans que tu sois passé par « Nouvelle partie », un bandeau propose de **créer une partie pour lui** ou de l'**ignorer**. Un personnage recommencé au même emplacement avec le même nom (temps de jeu revenu à zéro) est aussi repéré.
+
+> Les 10 emplacements de personnage sont dans le même fichier `.sl2` : passer d'une partie à l'autre remplace tout le fichier, et chaque partie retrouve exactement le fichier qu'elle avait laissé.
+
 ### L'historique en branches
 
-L'historique se lit comme un `git log --graph`, de la plus récente à la plus ancienne :
+L'historique affiche uniquement la partie sélectionnée. Il se lit de la plus récente à la plus ancienne :
 
 - **La ligne dorée, c'est ta partie principale.** Elle reste toujours à gauche.
 - **Chaque save rechargée ouvre une branche d'entraînement**, avec sa propre couleur. La branche part de la save dont elle est issue.
@@ -67,7 +79,7 @@ Les raccourcis sont des raccourcis globaux Windows (`RegisterHotKey`) : rien n'e
 - **Partie principale (auto)** : ta vraie partie, copiée au moment où tu as chargé une save.
 - **Entraînement (auto)** : l'état d'une partie chargée puis jouée, copié avant le chargement suivant. Ces copies sont masquées par défaut.
 
-Chaque save garde dans `meta.json` la save dont elle est issue (`ParentId`) et sa branche (`OnMainLine`). Une bibliothèque créée avant l'historique en branches est convertie automatiquement au premier lancement, à partir des dates et des noms. Mettre une save à la corbeille rattache ses saves « enfants » à son parent.
+Chaque save garde dans `meta.json` sa partie (`RunId`), la save dont elle est issue (`ParentId`), sa branche (`OnMainLine`) et les personnages présents dans le fichier (`Characters`). `state.json` contient la liste des parties et la partie active. Une bibliothèque d'une version précédente est convertie automatiquement au premier lancement : tout ce qui existe devient la première partie, nommée d'après son personnage. Mettre une save à la corbeille rattache ses saves « enfants » à son parent.
 
 Note : le fichier `.sl2` contient tes 10 emplacements de personnage. Une save restaure donc tous les personnages à leur état de ce moment-là. Rien n'est perdu pour autant, puisque l'état précédent est archivé.
 
@@ -108,10 +120,10 @@ dotnet test --filter DemoLibrary
 EldenRingSaveOrganizer.exe --settings "$env:ESO_DEMO_DIR\settings.json"
 ```
 
-Le test `DemoLibrary` crée une fausse partie avec plusieurs branches. `--settings` lance le logiciel avec un autre fichier de réglages, à côté de l'instance normale. `--screenshot fichier.png` et `--screenshot-settings fichier.png` enregistrent une capture des fenêtres puis quittent.
+Le test `DemoLibrary` crée deux fausses parties avec des branches, plus un troisième personnage tout juste créé. `--settings` lance le logiciel avec un autre fichier de réglages, à côté de l'instance normale. `--screenshot`, `--screenshot-runs` et `--screenshot-settings` (suivis d'un fichier .png) enregistrent une capture de la fenêtre, du menu des parties ou des paramètres, puis quittent.
 
 ## Structure
 
-- `src/EldenRingSaveOrganizer.Core` : moteur (vérification du `.sl2`, bibliothèque, chargement sans perte, filiation des saves et calcul du graphe de branches, réglages)
+- `src/EldenRingSaveOrganizer.Core` : moteur (vérification du `.sl2`, lecture des personnages, bibliothèque, parties, chargement sans perte, filiation des saves et calcul du graphe de branches, réglages)
 - `src/EldenRingSaveOrganizer.App` : interface WPF (thème sombre, dessin du graphe), icône de notification, raccourcis globaux
 - `tests/EldenRingSaveOrganizer.Tests` : tests du moteur, dont un scénario complet qui vérifie qu'aucun état de jeu n'est perdu

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Threading;
 using EldenRingSaveOrganizer.Core;
 
 namespace EldenRingSaveOrganizer.App;
@@ -8,12 +9,21 @@ namespace EldenRingSaveOrganizer.App;
 public sealed class AppController : IDisposable
 {
     private readonly SemaphoreSlim _busy = new(1, 1);
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(2.5) };
+    private DateTime _lastSeenWrite;
+    private bool _polling;
 
     public OrganizerSettings Settings { get; private set; }
     public SaveManager? Manager { get; private set; }
     public string? ConfigurationError { get; private set; }
     public HotkeyService Hotkeys { get; } = new();
     public List<string> HotkeyErrors { get; private set; } = [];
+
+    /// <summary>Personnages actuellement dans la save du jeu (relus à chaque écriture du jeu).</summary>
+    public IReadOnlyList<CharacterInfo> LiveCharacters { get; private set; } = [];
+
+    /// <summary>Nouveau personnage repéré dans le jeu, en attente d'une décision (créer une partie / ignorer).</summary>
+    public CharacterInfo? PendingCharacter { get; private set; }
 
     /// <summary>Save sélectionnée dans la liste (pour l'action « Charger la save sélectionnée »).</summary>
     public string? SelectedSaveId { get; set; }
@@ -35,6 +45,9 @@ public sealed class AppController : IDisposable
             Settings.SaveFilePath = LiveSaveFile.FindDefaultPath() ?? "";
         Hotkeys.Pressed += a => _ = RunAsync(a);
         ApplySettings(Settings);
+        _watch.Tick += async (_, _) => await WatchGameAsync();
+        _watch.Start();
+        _ = WatchGameAsync(); // première lecture tout de suite (personnage créé pendant que le logiciel était fermé)
     }
 
     public void ApplySettings(OrganizerSettings settings)
@@ -46,6 +59,8 @@ public sealed class AppController : IDisposable
 
         Manager = null;
         ConfigurationError = null;
+        PendingCharacter = null;
+        _lastSeenWrite = default;
         if (string.IsNullOrWhiteSpace(settings.SaveFilePath) || !File.Exists(settings.SaveFilePath))
         {
             ConfigurationError = "Fichier de save Elden Ring introuvable. Indique-le dans les paramètres (ER0000.sl2).";
@@ -92,6 +107,104 @@ public sealed class AppController : IDisposable
 
     public Task RestoreMainRunAsync() => Run(m => Describe(m.RestoreMainRun()), isLoad: true);
 
+    // ================================================================= Parties
+
+    public Task SwitchRunAsync(string runId) => Run(m =>
+    {
+        var r = m.SwitchRun(runId);
+        string next = IsGameRunning ? "Charge ton personnage depuis l'écran titre." : "Lance le jeu et continue.";
+        return ("Partie changée", $"Tu reprends « {r.Run.Name} » là où tu l'avais laissée. {next}");
+    }, isLoad: true);
+
+    public Task StartNewRunAsync() => Run(m =>
+    {
+        var run = m.StartNewRun();
+        return ("Nouvelle partie prête", $"« {run.Name} » : lance une nouvelle partie dans le jeu et crée ton personnage, il sera détecté automatiquement.");
+    }, isLoad: false);
+
+    /// <summary>Crée une partie pour le personnage détecté (ou le rattache à la nouvelle partie en attente).</summary>
+    public Task AdoptPendingCharacterAsync()
+    {
+        if (PendingCharacter is not { } c) return Task.CompletedTask;
+        PendingCharacter = null;
+        return Run(m => DescribeAdopt(m.AdoptCharacter(c), c), isLoad: false);
+    }
+
+    public Task IgnorePendingCharacterAsync()
+    {
+        if (PendingCharacter is not { } c) return Task.CompletedTask;
+        PendingCharacter = null;
+        return Run(m =>
+        {
+            m.IgnoreCharacter(c);
+            return ("Personnage ignoré", $"« {c.Name} » ne sera plus signalé.");
+        }, isLoad: false);
+    }
+
+    public Task RenameRunAsync(string runId, string name) => Run(m =>
+    {
+        m.RenameRun(runId, name);
+        return ("Partie renommée", $"« {name} »");
+    }, isLoad: false, silent: true);
+
+    public Task DeleteRunAsync(string runId, string name) => Run(m =>
+    {
+        int n = m.DeleteRun(runId);
+        return ("Partie supprimée", $"« {name} » : {n} save{(n > 1 ? "s" : "")} déplacée{(n > 1 ? "s" : "")} dans la corbeille du logiciel.");
+    }, isLoad: false);
+
+    private static (string, string) DescribeAdopt((RunInfo Run, bool Created) r, CharacterInfo c) => r.Created
+        ? ("Nouvelle partie créée", $"« {r.Run.Name} » (niv. {c.Level}). Ton ancienne partie est mise de côté : tu peux la reprendre depuis le sélecteur de partie.")
+        : ("Personnage détecté", $"La partie « {r.Run.Name} » suit maintenant {c.Name} (niv. {c.Level}).");
+
+    /// <summary>
+    /// Surveille la save du jeu : à chaque écriture, relit les personnages. Un personnage inconnu
+    /// (nouvelle partie lancée dans le jeu) est rattaché tout seul à une partie en attente,
+    /// sinon il est proposé à l'utilisateur.
+    /// </summary>
+    private async Task WatchGameAsync()
+    {
+        var manager = Manager;
+        if (manager == null || _polling || _busy.CurrentCount == 0) return;
+        DateTime write;
+        try { write = File.GetLastWriteTimeUtc(manager.Live.Path); }
+        catch (IOException) { return; }
+        if (write == _lastSeenWrite) return;
+
+        _polling = true;
+        try
+        {
+            var (chars, detected, activeRun) = await Task.Run(() =>
+            {
+                var c = CharacterReader.ReadFromFile(manager.Live.Path);
+                return (c, c == null ? null : manager.DetectNewCharacter(c), manager.GetStatus().Run);
+            });
+            if (chars == null) return; // lecture pendant une écriture du jeu : on réessaiera
+            _lastSeenWrite = write;
+            LiveCharacters = chars;
+
+            if (detected != null && detected != PendingCharacter)
+            {
+                if (activeRun.CharacterSlot == null)
+                {
+                    // Partie créée avec « Nouvelle partie » : on lui rattache le personnage sans rien demander.
+                    PendingCharacter = detected;
+                    _polling = false;
+                    await AdoptPendingCharacterAsync();
+                    return;
+                }
+                PendingCharacter = detected;
+                Feedback.Saved();
+                Notify("Nouveau personnage détecté", $"« {detected.Name} » (niv. {detected.Level}). Crée une partie pour lui depuis la fenêtre du logiciel.", false);
+            }
+            Changed?.Invoke();
+        }
+        finally
+        {
+            _polling = false;
+        }
+    }
+
     private static (string, string) Describe(LoadResult r)
     {
         string next = IsGameRunning ? "Charge ton personnage depuis l'écran titre." : "Lance le jeu et continue ta partie.";
@@ -112,7 +225,7 @@ public sealed class AppController : IDisposable
         return Task.CompletedTask;
     }
 
-    private async Task Run(Func<SaveManager, (string title, string message)> op, bool isLoad)
+    private async Task Run(Func<SaveManager, (string title, string message)> op, bool isLoad, bool silent = false)
     {
         var manager = Manager;
         if (manager == null)
@@ -126,8 +239,11 @@ public sealed class AppController : IDisposable
         try
         {
             var (title, message) = await Task.Run(() => op(manager));
-            if (isLoad) Feedback.Loaded(); else Feedback.Saved();
-            Notify(title, message, false);
+            if (!silent)
+            {
+                if (isLoad) Feedback.Loaded(); else Feedback.Saved();
+                Notify(title, message, false);
+            }
         }
         catch (SaveOperationException e)
         {
@@ -148,5 +264,9 @@ public sealed class AppController : IDisposable
 
     private void Notify(string title, string message, bool isError) => Notified?.Invoke(title, message, isError);
 
-    public void Dispose() => Hotkeys.Dispose();
+    public void Dispose()
+    {
+        _watch.Stop();
+        Hotkeys.Dispose();
+    }
 }

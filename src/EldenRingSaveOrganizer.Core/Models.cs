@@ -28,6 +28,10 @@ public sealed class SaveEntry
     public string? ParentId { get; set; }
     /// <summary>True si cet état appartient à la partie principale (et non à une branche d'entraînement).</summary>
     public bool OnMainLine { get; set; }
+    /// <summary>Partie (run) à laquelle appartient cette save.</summary>
+    public string RunId { get; set; } = "";
+    /// <summary>Personnages présents dans le fichier au moment de la copie (lus dans la save).</summary>
+    public List<CharacterInfo> Characters { get; set; } = [];
     /// <summary>False si le fichier archivé n'a pas passé la vérification des checksums (conservé quand même).</summary>
     public bool IsValid { get; set; } = true;
 
@@ -47,9 +51,20 @@ public sealed class SaveEntry
     };
 }
 
-/// <summary>État persistant : sur quoi repose la partie en cours.</summary>
-public sealed class LibraryState
+/// <summary>
+/// Une partie (run) : un personnage, sa partie principale et ses branches d'entraînement.
+/// On peut en avoir plusieurs en parallèle et passer de l'une à l'autre.
+/// </summary>
+public sealed class RunInfo
 {
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastPlayedAt { get; set; }
+    /// <summary>Emplacement de personnage suivi par cette partie (null = pas encore détecté).</summary>
+    public int? CharacterSlot { get; set; }
+    public string? CharacterName { get; set; }
+
     /// <summary>Save dont provient la partie en cours. null = la partie en cours est la partie principale.</summary>
     public string? CurrentBasedOnId { get; set; }
     /// <summary>Save rechargée par l'action « Recharger la dernière save ».</summary>
@@ -58,8 +73,37 @@ public sealed class LibraryState
     public string? MainRunBackupId { get; set; }
     /// <summary>Dernier point connu de la partie en cours (parent de la prochaine save).</summary>
     public string? HeadId { get; set; }
-    /// <summary>Version du format ; &lt; 2 = bibliothèque sans filiation, à migrer.</summary>
+    /// <summary>Copie faite en quittant cette partie : c'est là qu'on la reprend.</summary>
+    public string? ResumeId { get; set; }
+
+    [JsonIgnore] public bool OnMainRun => CurrentBasedOnId == null;
+}
+
+/// <summary>Personnage déjà vu dans la save du jeu (pour repérer les nouvelles parties).</summary>
+public sealed class KnownCharacter
+{
+    public int Slot { get; set; }
+    public string Name { get; set; } = "";
+    public int MaxSecondsPlayed { get; set; }
+}
+
+/// <summary>État persistant de la bibliothèque.</summary>
+public sealed class LibraryState
+{
+    /// <summary>Version du format : 2 = filiation des saves, 3 = plusieurs parties.</summary>
     public int SchemaVersion { get; set; }
+    public string? ActiveRunId { get; set; }
+    public List<RunInfo> Runs { get; set; } = [];
+    public List<KnownCharacter> KnownCharacters { get; set; } = [];
+
+    // Anciens champs (format ≤ 2, une seule partie) : lus pour la migration, plus écrits ensuite.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CurrentBasedOnId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TargetSaveId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? MainRunBackupId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? HeadId { get; set; }
+
+    [JsonIgnore]
+    public RunInfo? ActiveRun => Runs.FirstOrDefault(r => r.Id == ActiveRunId);
 }
 
 public sealed class SaveSnapshot

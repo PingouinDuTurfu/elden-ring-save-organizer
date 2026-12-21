@@ -75,14 +75,21 @@ public partial class MainWindow : Window
                 _status = null;
                 Timeline.ItemsSource = null;
                 ShowEmpty("Logiciel non configuré", _controller.ConfigurationError ?? "Ouvre les paramètres pour indiquer ta save.");
-                SetHero(null, 0);
+                SetHero(null, 0, false);
+                RunName.Text = "Aucune partie";
+                RunInfoText.Text = "";
+                RunInitial.Text = "?";
+                NewCharBanner.Visibility = Visibility.Collapsed;
                 ShowDetails(null);
                 return;
             }
 
             _status = manager.GetStatus();
+            UpdateRunSelector(manager, _status);
+            UpdateNewCharacterBanner();
 
-            var all = manager.Library.List();
+            // Seules les saves de la partie sélectionnée sont affichées.
+            var all = manager.ListRun(_status.Run.Id);
             string search = SearchBox.Text.Trim();
             bool showAuto = ShowAutoCheck.IsChecked == true;
             bool Visible(SaveEntry e) =>
@@ -93,7 +100,8 @@ public partial class MainWindow : Window
             var rows = SaveGraph.Build(all, _status.HeadId, _status.OnMainRun, Visible);
             var byId = all.ToDictionary(e => e.Id);
             var items = rows.Select(r => new TimelineItem(r, _status, byId)).ToList();
-            SetHero(_status, rows.Count > 0 ? rows[0].Color : 0);
+            bool pending = _status.Run.CharacterSlot == null && all.Count == 0;
+            SetHero(_status, rows.Count > 0 ? rows[0].Color : 0, pending);
 
             string? selectedKey = (Timeline.SelectedItem as TimelineItem)?.Key ?? _controller.SelectedSaveId;
             Timeline.ItemsSource = items;
@@ -102,7 +110,8 @@ public partial class MainWindow : Window
             int saves = all.Count(e => e.Kind == SaveKind.Manual);
             CountText.Text = $"{saves} save{(saves > 1 ? "s" : "")} · {all.Count - saves} copie{(all.Count - saves > 1 ? "s" : "")} auto";
 
-            if (all.Count == 0) ShowEmpty("Aucune save pour l'instant", "Lance le jeu et appuie sur le raccourci « Sauvegarder ».");
+            if (pending) ShowEmpty("Nouvelle partie en attente", "Dans le jeu, choisis « Nouvelle partie » et crée ton personnage : il sera détecté et cette partie prendra son nom.");
+            else if (all.Count == 0) ShowEmpty("Aucune save pour l'instant", "Lance le jeu et appuie sur le raccourci « Sauvegarder ».");
             else EmptyState.Visibility = Visibility.Collapsed;
 
             ShowDetails(Timeline.SelectedItem as TimelineItem);
@@ -120,7 +129,7 @@ public partial class MainWindow : Window
         EmptyState.Visibility = Visibility.Visible;
     }
 
-    private void SetHero(OrganizerStatus? status, int lane)
+    private void SetHero(OrganizerStatus? status, int lane, bool pending)
     {
         if (status == null)
         {
@@ -134,7 +143,16 @@ public partial class MainWindow : Window
         }
 
         SaveButton.IsEnabled = true;
-        if (status.OnMainRun)
+        var character = CurrentCharacter(status.Run);
+        HeroCaption.Text = $"PARTIE EN COURS  ·  {status.Run.Name.ToUpperInvariant()}";
+        if (pending)
+        {
+            HeroTitle.Text = "Nouvelle partie";
+            HeroIcon.Text = "\uE8FA";
+            HeroSubtitle.Text = "En attente : lance « Nouvelle partie » dans le jeu et crée ton personnage.";
+            lane = 1;
+        }
+        else if (status.OnMainRun)
         {
             HeroTitle.Text = "Partie principale";
             HeroIcon.Text = "\uE80F";
@@ -150,12 +168,198 @@ public partial class MainWindow : Window
                 : "Entraînement depuis une save.";
         }
 
+        if (character != null && !pending)
+            HeroSubtitle.Text = $"{character.Summary}  ·  {HeroSubtitle.Text}";
+
         HeroIcon.Foreground = LaneColors.BrushOf(lane);
         HeroIconBg.Background = LaneColors.SoftBrushOf(lane);
         ReloadButton.IsEnabled = status.Target != null;
         ReloadButton.ToolTip = status.Target != null ? $"Recharger « {status.Target.Name} »" : "Crée ou charge d'abord une save";
         MainRunButton.IsEnabled = !status.OnMainRun && status.MainRunBackup != null;
     }
+
+    // ================================================================= Parties
+
+    /// <summary>Personnage suivi par la partie : lu dans le jeu pour la partie active, sinon dans sa dernière save.</summary>
+    private CharacterInfo? CurrentCharacter(RunInfo run) =>
+        run.CharacterSlot is not { } slot ? null
+        : _controller.LiveCharacters.FirstOrDefault(c => c.Slot == slot)
+          ?? SavedCharacter(run);
+
+    private CharacterInfo? SavedCharacter(RunInfo run)
+    {
+        if (run.CharacterSlot is not { } slot || _controller.Manager is not { } m) return null;
+        var entries = m.ListRun(run.Id);
+        var resume = entries.FirstOrDefault(e => e.Id == run.ResumeId);
+        return (resume != null ? [resume] : entries).SelectMany(e => e.Characters).FirstOrDefault(c => c.Slot == slot);
+    }
+
+    private void UpdateRunSelector(SaveManager manager, OrganizerStatus status)
+    {
+        var run = status.Run;
+        RunName.Text = run.Name;
+        var character = CurrentCharacter(run);
+        RunInfoText.Text = character != null
+            ? $"Niv. {character.Level} · {character.PlayTime}"
+            : run.CharacterSlot == null ? "Personnage pas encore détecté" : "";
+        if (status.Runs.Count > 1) RunInfoText.Text += $"  ·  {status.Runs.Count} parties";
+        RunInitial.Text = run.Name.Length > 0 ? run.Name[..1].ToUpperInvariant() : "?";
+    }
+
+    private void UpdateNewCharacterBanner()
+    {
+        if (_controller.PendingCharacter is not { } c || _status == null)
+        {
+            NewCharBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+        NewCharBanner.Visibility = Visibility.Visible;
+        NewCharTitle.Text = $"Nouveau personnage détecté : « {c.Name} »";
+        NewCharText.Text = $"Niv. {c.Level} · {c.PlayTime} · emplacement {c.Slot + 1}. Crée une partie pour lui : il aura son propre historique, et « {_status.Run.Name} » sera mise de côté (tu pourras la reprendre depuis le sélecteur).";
+    }
+
+    private void RunButton_Click(object sender, RoutedEventArgs e) => OpenRunMenu();
+
+    /// <summary>Ouvre le menu des parties (renvoyé pour les captures).</summary>
+    internal ContextMenu? OpenRunMenu()
+    {
+        if (_controller.Manager is not { } manager || _status == null) return null;
+        var menu = new ContextMenu { PlacementTarget = RunButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, VerticalOffset = 6 };
+
+        menu.Items.Add(new MenuItem
+        {
+            Header = new TextBlock { Text = "TES PARTIES", Style = (Style)FindResource("Caption") },
+            IsEnabled = false,
+        });
+
+        foreach (var run in _status.Runs)
+        {
+            bool active = run.Id == _status.Run.Id;
+            var character = active ? CurrentCharacter(run) : SavedCharacter(run);
+            int saves = manager.ListRun(run.Id).Count(x => x.Kind == SaveKind.Manual);
+
+            var title = new TextBlock { Text = run.Name, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Text") };
+            var sub = new TextBlock
+            {
+                FontSize = 11, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 2, 0, 0),
+                Text = string.Join("  ·  ", new[]
+                {
+                    character != null ? $"Niv. {character.Level} · {character.PlayTime}" : null,
+                    $"{saves} save{(saves > 1 ? "s" : "")}",
+                    active ? "en cours" : "jouée " + Relative(run.LastPlayedAt),
+                }.Where(x => x != null)),
+            };
+            var texts = new StackPanel { MinWidth = 240 };
+            texts.Children.Add(title);
+            texts.Children.Add(sub);
+
+            var header = new DockPanel { LastChildFill = true };
+            if (!active)
+            {
+                var delete = new Button
+                {
+                    Style = (Style)FindResource("GhostButton"), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(12, 0, 0, 0),
+                    Content = new TextBlock { Style = (Style)FindResource("Icon"), Text = "", FontSize = 12, Foreground = (Brush)FindResource("Danger") },
+                    ToolTip = "Supprimer cette partie",
+                };
+                var target = run;
+                delete.Click += (_, args) =>
+                {
+                    args.Handled = true;
+                    menu.IsOpen = false;
+                    DeleteRun(target);
+                };
+                DockPanel.SetDock(delete, Dock.Right);
+                header.Children.Add(delete);
+            }
+            header.Children.Add(texts);
+
+            var item = new MenuItem
+            {
+                Header = header,
+                Icon = new TextBlock
+                {
+                    Style = (Style)FindResource("Icon"), FontSize = 12,
+                    Text = active ? "" : "",
+                    Foreground = (Brush)FindResource("Gold"),
+                },
+            };
+            if (!active)
+            {
+                var target = run;
+                item.Click += (_, _) => SwitchRun(target);
+            }
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction("", "Nouvelle partie…", NewRun));
+        menu.Items.Add(MenuAction("", "Renommer cette partie…", RenameRun));
+        menu.IsOpen = true;
+        return menu;
+    }
+
+    private MenuItem MenuAction(string glyph, string text, Action action)
+    {
+        var item = new MenuItem
+        {
+            Header = text,
+            Icon = new TextBlock { Style = (Style)FindResource("Icon"), Text = glyph, FontSize = 13 },
+        };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private async void SwitchRun(RunInfo run)
+    {
+        if (_status == null) return;
+        string message = $"« {_status.Run.Name} » est copiée telle qu'elle est maintenant : tu la reprendras exactement là.\n\nLa save du jeu est ensuite remplacée par « {run.Name} », là où tu l'avais laissée.";
+        if (AppController.IsGameRunning)
+            message += "\n\n⚠ Elden Ring est lancé : sois à l'écran titre, sinon le jeu annulera le changement en quittant.";
+        if (!ThemedDialog.Confirm(this, $"Passer à « {run.Name} » ?", message, "Changer de partie",
+                kind: AppController.IsGameRunning ? DialogKind.Warning : DialogKind.Question))
+            return;
+        Timeline.SelectedItem = null;
+        await _controller.SwitchRunAsync(run.Id);
+    }
+
+    private async void NewRun()
+    {
+        if (_status == null) return;
+        if (!ThemedDialog.Confirm(this, "Commencer une nouvelle partie ?",
+                $"« {_status.Run.Name} » est copiée et mise de côté : tu pourras la reprendre depuis ce menu.\n\n" +
+                "Ensuite, dans le jeu, choisis « Nouvelle partie » et crée ton personnage. Le logiciel le détecte tout seul : la nouvelle partie prend son nom et démarre son propre historique.\n\nLa save du jeu n'est pas modifiée.",
+                "Nouvelle partie"))
+            return;
+        Timeline.SelectedItem = null;
+        await _controller.StartNewRunAsync();
+    }
+
+    private async void RenameRun()
+    {
+        if (_status == null) return;
+        var name = ThemedDialog.Prompt(this, "Renommer la partie", "Le nom affiché dans le sélecteur de partie.", _status.Run.Name, "Renommer");
+        if (!string.IsNullOrWhiteSpace(name)) await _controller.RenameRunAsync(_status.Run.Id, name);
+    }
+
+    private async void DeleteRun(RunInfo run)
+    {
+        if (_controller.Manager is not { } m) return;
+        int count = m.ListRun(run.Id).Count;
+        if (!ThemedDialog.Confirm(this, $"Supprimer « {run.Name} » ?",
+                $"Ses {count} saves (et copies auto) seront déplacées dans le dossier « trash » de la bibliothèque. Tu pourras les récupérer à la main.",
+                "Supprimer la partie", kind: DialogKind.Danger))
+            return;
+        await _controller.DeleteRunAsync(run.Id, run.Name);
+    }
+
+    private async void AdoptChar_Click(object sender, RoutedEventArgs e)
+    {
+        Timeline.SelectedItem = null;
+        await _controller.AdoptPendingCharacterAsync();
+    }
+
+    private async void IgnoreChar_Click(object sender, RoutedEventArgs e) => await _controller.IgnorePendingCharacterAsync();
 
     private void UpdateHotkeyChips()
     {
@@ -208,6 +412,7 @@ public partial class MainWindow : Window
                 ? "C'est ta partie telle qu'elle est dans le jeu en ce moment. Elle n'est pas encore sauvegardée ici : appuie sur « Sauvegarder » pour créer un point de retour."
                 : "Tu joues une partie issue d'une save. Tout ce que tu fais ici est dans une branche à part : ta partie principale n'est pas touchée et tu peux la reprendre à tout moment.";
             HeadInfo.Children.Clear();
+            if (CurrentCharacter(_status.Run) is { } live) AddInfo(HeadInfo, "Personnage", live.Summary);
             AddInfo(HeadInfo, "Issue de", lib.Get(_status.HeadId)?.Name ?? "—");
             if (!_status.OnMainRun && _status.MainRunBackup != null)
                 AddInfo(HeadInfo, "Partie principale", $"à l'abri ({Relative(_status.MainRunBackup.CreatedAt)})");
@@ -217,13 +422,16 @@ public partial class MainWindow : Window
 
         DetailDot.Fill = LaneColors.BrushOf(item.Row.Color);
         DetailKind.Text = e.KindLabel.ToUpperInvariant();
-        NameBox.Text = e.Name;
-        NotesBox.Text = e.Notes;
+        // Le jeu peut déclencher un rafraîchissement pendant qu'on tape : on ne touche pas au champ en cours d'édition.
+        if (!NameBox.IsKeyboardFocusWithin) NameBox.Text = e.Name;
+        if (!NotesBox.IsKeyboardFocusWithin) NotesBox.Text = e.Notes;
         DetailLoadText.Text = e.Kind is SaveKind.MainRunBackup or SaveKind.Initial
             ? "Revenir à cet état de la partie principale"
             : "Charger cette save";
 
         DetailInfo.Children.Clear();
+        var who = e.Characters.FirstOrDefault(c => c.Slot == _status.Run.CharacterSlot);
+        if (who != null) AddInfo(DetailInfo, "Personnage", who.Summary);
         AddInfo(DetailInfo, "Branche", e.OnMainLine ? "Partie principale" : "Entraînement");
         AddInfo(DetailInfo, "Créée", $"{e.CreatedAt:dddd d MMMM yyyy à HH:mm:ss}");
         AddInfo(DetailInfo, "Issue de", lib.Get(e.ParentId)?.Name ?? "—");
@@ -457,7 +665,9 @@ public sealed class TimelineItem
             Title = "Partie en cours";
             TitleWeight = FontWeights.SemiBold;
             TitleBrush = laneBrush;
-            string from = status.HeadId != null && byId.TryGetValue(status.HeadId, out var head) ? $" depuis « {head.Name} »" : "";
+            string from = status.HeadId == null || !byId.TryGetValue(status.HeadId, out var head) ? ""
+                : head.IsAutomatic && head.Kind != SaveKind.Initial ? " · reprise de ta dernière session"
+                : $" depuis « {head.Name} »";
             Subtitle = (status.OnMainRun ? "Partie principale" : "Branche d'entraînement") + " · dans le jeu" + from;
             Badges.Add(new Badge("TU ES ICI", laneSoft, laneBrush));
             return;
@@ -469,6 +679,8 @@ public sealed class TimelineItem
         TitleBrush = manual ? TextBrush : MutedBrush;
 
         var parts = new List<string> { e.KindLabel, MainWindow.Relative(e.CreatedAt) };
+        if (e.Characters.FirstOrDefault(c => c.Slot == status.Run.CharacterSlot) is { } who)
+            parts.Add($"Niv. {who.Level} · {who.PlayTime}");
         string note = e.Notes.Split('\n')[0].Trim();
         if (note.Length > 0) parts.Add(note);
         Subtitle = string.Join("  ·  ", parts);

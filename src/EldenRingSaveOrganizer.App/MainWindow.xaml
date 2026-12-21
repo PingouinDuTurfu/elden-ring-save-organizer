@@ -41,11 +41,58 @@
                                Foreground="{StaticResource Gold}" FontFamily="{StaticResource DisplayFont}" FontSize="15" />
                     <TextBlock Text="Save Organizer" Margin="8,0,0,0" VerticalAlignment="Center"
                                Foreground="{StaticResource Muted}" FontFamily="{StaticResource DisplayFont}" FontSize="15" />
+                    <Border Width="1" Height="24" Background="{StaticResource BorderBrush}" Margin="20,0,10,0" VerticalAlignment="Center" />
+
+                    <!-- Sélecteur de partie -->
+                    <Button x:Name="RunButton" Style="{StaticResource GhostButton}" Click="RunButton_Click" Padding="8,5"
+                            ToolTip="Changer de partie, en créer une nouvelle…">
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="RunAvatar" Width="30" Height="30" CornerRadius="15" Background="{StaticResource Surface2}">
+                                <TextBlock x:Name="RunInitial" FontWeight="Bold" FontSize="13" Foreground="{StaticResource Gold}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="RunName" Foreground="{StaticResource Text}" FontWeight="SemiBold" MaxWidth="260"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="RunInfoText" FontSize="11" Foreground="{StaticResource Muted}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Margin="14,0,4,0" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </DockPanel>
 
             <!-- ===== Partie en cours ===== -->
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="20,18" Margin="0,0,0,14">
+            <StackPanel Grid.Row="1">
+            <!-- Nouveau personnage détecté dans le jeu -->
+            <Border x:Name="NewCharBanner" Visibility="Collapsed" CornerRadius="10" Padding="16,12" Margin="0,0,0,14"
+                    Background="#1A5FA8D4" BorderBrush="#665FA8D4" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="38" Height="38" CornerRadius="19" Background="#335FA8D4" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8FA;" FontSize="16" Foreground="#FF5FA8D4" HorizontalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="NewCharTitle" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="NewCharText" Style="{StaticResource MutedText}" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource GhostButton}" Content="Ignorer" Click="IgnoreChar_Click" Margin="0,0,8,0"
+                                ToolTip="Ne plus signaler ce personnage" />
+                        <Button Style="{StaticResource PrimaryButton}" Click="AdoptChar_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" />
+                                <TextBlock Text="Créer une partie" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}" Padding="20,18" Margin="0,0,0,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -58,7 +105,7 @@
                     </Border>
 
                     <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource Caption}" Text="PARTIE EN COURS" />
+                        <TextBlock x:Name="HeroCaption" Style="{StaticResource Caption}" Text="PARTIE EN COURS" />
                         <TextBlock x:Name="HeroTitle" FontSize="22" FontWeight="SemiBold" Margin="0,2,0,0"
                                    FontFamily="{StaticResource DisplayFont}" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="HeroSubtitle" Style="{StaticResource MutedText}" Margin="0,3,0,0" />
@@ -97,6 +144,8 @@
                     </StackPanel>
                 </Grid>
             </Border>
+
+            </StackPanel>
 
             <!-- ===== Historique + détails ===== -->
             <Grid Grid.Row="2">

@@ -12,7 +12,7 @@ namespace EldenRingSaveOrganizer.App;
 /// </summary>
 internal static class Screenshots
 {
-    public static void Run(MainWindow main, string? mainPath, string? settingsPath, AppController controller, Action exit)
+    public static void Run(MainWindow main, string? mainPath, string? settingsPath, string? runsPath, AppController controller, Action exit)
     {
         main.Show();
         Later(main, () =>
@@ -23,11 +23,26 @@ internal static class Screenshots
                 Later(main, () =>
                 {
                     Capture((FrameworkElement)main.Content, mainPath);
-                    Next();
+                    Runs();
                 });
             }
-            else Next();
+            else Runs();
         });
+
+        void Runs()
+        {
+            if (runsPath == null) { Next(); return; }
+            var menu = main.OpenRunMenu();
+            Later(main, () =>
+            {
+                if (menu != null)
+                {
+                    Capture(menu, runsPath);
+                    menu.IsOpen = false;
+                }
+                Next();
+            });
+        }
 
         void Next()
         {
@@ -45,7 +60,7 @@ internal static class Screenshots
 
     private static void Later(Window w, Action action)
     {
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
         t.Tick += (_, _) => { t.Stop(); action(); };
         t.Start();
     }

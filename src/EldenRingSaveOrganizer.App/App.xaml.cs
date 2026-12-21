@@ -18,6 +18,7 @@ public partial class App : Application
         string? settingsPath = ArgValue(e.Args, "--settings");
         string? screenshot = ArgValue(e.Args, "--screenshot");
         string? screenshotSettings = ArgValue(e.Args, "--screenshot-settings");
+        string? screenshotRuns = ArgValue(e.Args, "--screenshot-runs");
         bool devRun = settingsPath != null;
 
         // Un profil séparé (--settings) peut tourner à côté de l'instance normale.
@@ -40,9 +41,9 @@ public partial class App : Application
         _controller.ToggleWindowRequested += ToggleWindow;
         _controller.Notified += ShowNotification;
 
-        if (screenshot != null || screenshotSettings != null)
+        if (screenshot != null || screenshotSettings != null || screenshotRuns != null)
         {
-            Screenshots.Run(_window, screenshot, screenshotSettings, _controller, ExitApp);
+            Screenshots.Run(_window, screenshot, screenshotSettings, screenshotRuns, _controller, ExitApp);
             return;
         }
 

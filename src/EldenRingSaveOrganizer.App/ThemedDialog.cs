@@ -11,7 +11,9 @@ public enum DialogKind { Info, Question, Warning, Danger }
 /// <summary>Boîte de dialogue au style du logiciel (remplace MessageBox).</summary>
 public sealed class ThemedDialog : Window
 {
-    private ThemedDialog(string title, string message, string primary, string? secondary, DialogKind kind)
+    private readonly TextBox? _input;
+
+    private ThemedDialog(string title, string message, string primary, string? secondary, DialogKind kind, string? input = null)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -54,6 +56,12 @@ public sealed class ThemedDialog : Window
             TextWrapping = TextWrapping.Wrap, LineHeight = 20, FontSize = 13,
         });
 
+        if (input != null)
+        {
+            _input = new TextBox { Text = input, Margin = new Thickness(0, 14, 0, 0), FontSize = 14 };
+            text.Children.Add(_input);
+        }
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
         if (secondary != null)
         {
@@ -95,7 +103,11 @@ public sealed class ThemedDialog : Window
         };
 
         MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        Loaded += (_, _) => ok.Focus();
+        Loaded += (_, _) =>
+        {
+            if (_input != null) { _input.Focus(); _input.SelectAll(); }
+            else ok.Focus();
+        };
     }
 
     private static object Res(string key) => Application.Current.FindResource(key);
@@ -108,6 +120,15 @@ public sealed class ThemedDialog : Window
         if (owner is { IsVisible: true }) d.Owner = owner;
         else d.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return d.ShowDialog() == true;
+    }
+
+    /// <summary>Demande un texte ; renvoie null si l'utilisateur annule.</summary>
+    public static string? Prompt(Window? owner, string title, string message, string initial, string primary = "Valider")
+    {
+        var d = new ThemedDialog(title, message, primary, "Annuler", DialogKind.Question, initial);
+        if (owner is { IsVisible: true }) d.Owner = owner;
+        else d.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        return d.ShowDialog() == true ? d._input!.Text.Trim() : null;
     }
 
     public static void Info(Window? owner, string title, string message, DialogKind kind = DialogKind.Info)
